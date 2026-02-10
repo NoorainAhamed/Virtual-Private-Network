@@ -1,0 +1,235 @@
+# ✅ AWS Site-to-Site VPN — Step-by-Step
+
+## 🧠 Architecture Overview (Big Picture)
+
+```
+On-prem Network
+   |
+Customer Gateway (CGW)
+   |
+Encrypted IPsec Tunnel
+   |
+Virtual Private Gateway (VGW) or Transit Gateway
+   |
+VPC (private AWS network)
+```
+
+---
+
+## 🔹 Step 1: Create a VPC (if you don’t already have one)
+
+1. Open **AWS Console**
+2. Go to **VPC**
+3. Click **Create VPC**
+4. Choose:
+
+   * Name: `My-VPC`
+   * IPv4 CIDR: `10.0.0.0/16`
+5. Click **Create VPC**
+
+✅ This is your private AWS network.
+
+---
+
+## 🔹 Step 2: Create Subnets
+
+1. Go to **Subnets**
+2. Click **Create subnet**
+3. Choose:
+
+   * VPC: `My-VPC`
+   * Subnet name: `Private-Subnet`
+   * CIDR: `10.0.1.0/24`
+4. Create subnet
+
+---
+
+## 🔹 Step 3: Create a Virtual Private Gateway (VGW)
+
+1. Go to **VPC → Virtual Private Gateways**
+2. Click **Create virtual private gateway**
+3. Enter:
+
+   * Name: `My-VGW`
+   * ASN: leave default (64512)
+4. Click **Create**
+
+---
+
+## 🔹 Step 4: Attach VGW to the VPC
+
+1. Select **My-VGW**
+2. Click **Actions → Attach to VPC**
+3. Select `My-VPC`
+4. Click **Attach**
+
+✅ AWS side of the VPN is ready.
+
+---
+
+## 🔹 Step 5: Create a Customer Gateway (CGW)
+
+This represents your **on-prem firewall/router**.
+
+### You need:
+
+* A **static public IP** of your on-prem VPN device
+* Your router’s **BGP ASN** (or use static routing)
+
+### Steps:
+
+1. Go to **VPC → Customer Gateways**
+2. Click **Create customer gateway**
+3. Enter:
+
+   * Name: `My-CGW`
+   * Routing: **Static** (simpler)
+   * IP Address: `YOUR_PUBLIC_IP`
+4. Click **Create**
+
+---
+
+## 🔹 Step 6: Create the Site-to-Site VPN Connection
+
+1. Go to **VPC → Site-to-Site VPN Connections**
+2. Click **Create VPN connection**
+3. Configure:
+
+   * Name: `My-S2S-VPN`
+   * Target gateway: **Virtual private gateway**
+   * Virtual private gateway: `My-VGW`
+   * Customer gateway: `Existing`
+   * Customer gateway: `My-CGW`
+   * Routing options: **Static**
+   * Static IP prefixes:
+     Example: `192.168.1.0/24` (your on-prem network)
+4. Click **Create VPN connection**
+
+---
+
+## 🔹 Step 7: Download VPN Configuration
+
+1. Select your VPN connection
+2. Click **Download configuration**
+3. Choose your **router/firewall vendor**
+   (Cisco, FortiGate, Palo Alto, StrongSwan, etc.)
+
+📄 This file contains:
+
+* Pre-shared keys
+* Tunnel IPs
+* Encryption algorithms
+* Phase 1 / Phase 2 settings
+
+---
+
+## 🔹 Step 8: Configure Your On-Prem VPN Device
+
+On your firewall/router:
+
+* Create **two IPsec tunnels** (AWS provides redundancy)
+* Use:
+
+  * IKEv1 or IKEv2
+  * AES-128 or AES-256
+  * SHA-1 or SHA-256
+  * DH Group (as provided)
+* Add routes:
+
+  * AWS VPC CIDR (e.g. `10.0.0.0/16`) → VPN tunnel
+
+⚠️ This step happens **outside AWS**.
+
+---
+
+## 🔹 Step 9: Update VPC Route Tables
+
+1. Go to **VPC → Route Tables**
+2. Select the route table used by your subnets
+3. Click **Edit routes**
+4. Add:
+
+   * Destination: `192.168.1.0/24`
+   * Target: **Virtual Private Gateway**
+5. Save routes
+
+---
+
+## 🔹 Step 10: Update Security Groups & NACLs
+
+### Security Group
+
+Allow traffic **from on-prem CIDR**:
+
+* ICMP (ping)
+* SSH (22) or RDP (3389)
+* Application ports
+
+### Network ACL (if used)
+
+Allow inbound & outbound traffic for on-prem subnet.
+
+---
+
+## 🔹 Step 11: Verify VPN Status
+
+1. Go to **Site-to-Site VPN Connections**
+2. Check:
+
+   * Tunnel 1: **UP**
+   * Tunnel 2: **UP**
+
+✅ If both tunnels are UP → VPN is working.
+
+---
+
+## 🔹 Step 12: Test Connectivity
+
+From on-prem:
+
+```bash
+ping 10.0.1.10
+ssh ec2-user@10.0.1.10
+```
+
+From EC2:
+
+```bash
+ping 192.168.1.10
+```
+
+---
+
+# 🔐 Optional: Enable High Availability (Best Practice)
+
+* Use **both tunnels**
+* Configure **failover** on your router
+* Use **BGP** instead of static routing (advanced)
+
+---
+
+# 🧑‍💻 Alternative: AWS Client VPN (Quick Summary)
+
+Use this if:
+
+* Individual users connect (laptops)
+* Remote work / Zero Trust
+
+Basic flow:
+
+1. Create Client VPN endpoint
+2. Attach to VPC
+3. Configure authentication (Cert / AD / IAM)
+4. Download `.ovpn` file
+5. Connect via OpenVPN client
+
+---
+
+## ✅ Summary
+
+You now know how to:
+✔ Create VPC
+✔ Create VGW & CGW
+✔ Configure Site-to-Site VPN
+✔ Route traffic securely
+✔ Verify & troubleshoot
